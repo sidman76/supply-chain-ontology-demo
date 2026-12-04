@@ -1,0 +1,872 @@
+{
+  "title": "Supply Chain Ontology Demo: DTV, DP and CTX",
+  "subtitle": "Connecting Design to Value, Digital Procurement and Cost to Serve with a Neo4j graph and Databricks metric views · December 2026",
+  "disclaimer": "Illustrative demo. All names and figures are sample data from a potato-chip example, not PepsiCo data. Table and column names in the metric views are placeholders to map to the EDF gold layer. Code targets Neo4j 5.x and Databricks Unity Catalog metric views.",
+  "programs": [
+    {
+      "code": "DTV",
+      "name": "Design to Value",
+      "summary": "Designs products and packaging around what consumers value, removing cost they don't notice",
+      "key_data": "Costed BOM, recipe, packaging spec, initiative value"
+    },
+    {
+      "code": "DP",
+      "name": "Digital Procurement",
+      "summary": "Buys materials and services at the best price and terms",
+      "key_data": "Purchase orders, contracts, spend category, savings"
+    },
+    {
+      "code": "CTX",
+      "name": "Cost to Serve",
+      "summary": "Measures and reduces the cost of getting product to each customer and channel",
+      "key_data": "Shipments, cost per case, benchmark variance, savings"
+    }
+  ],
+  "programs_overlap": "They overlap: DTV changes what is bought (DP) and how it ships (CTX), DP contracts set material prices and freight rates, and CTX shows which customers and products cost too much to serve. One shared ontology lets a single question cross all three.",
+  "example_intro": "A DTV redesign simplified the seasoning, used thinner film and removed air from the bag. The smaller case fits 2,500 cases per truck instead of 2,000, which lowers freight, warehousing and delivery cost per case.",
+  "example_table": [
+    {
+      "col0": "Net price per case",
+      "Club store": "$14.00",
+      "Convenience store": "$16.00"
+    },
+    {
+      "col0": "Cost to make (after DTV)",
+      "Club store": "$9.40",
+      "Convenience store": "$9.40"
+    },
+    {
+      "col0": "Cost to serve per case",
+      "Club store": "$3.35",
+      "Convenience store": "$5.26 (was $6.00 before DTV)"
+    },
+    {
+      "col0": "Margin per case",
+      "Club store": "$1.25",
+      "Convenience store": "$1.34"
+    }
+  ],
+  "node_labels": [
+    {
+      "Area": "Shared core",
+      "Labels": "Supplier, Material, Product, Location, Customer",
+      "Purpose": "The objects all three programs point to; this is where they join"
+    },
+    {
+      "Area": "DTV",
+      "Labels": "DTVInitiative, ConsumerAttribute, Recipe, CostedBOM, PackagingSpec",
+      "Purpose": "Product design and cost to make"
+    },
+    {
+      "Area": "DP",
+      "Labels": "PurchaseOrder, Contract, SpendCategory, ProcurementSaving",
+      "Purpose": "What is bought, from whom, at what price"
+    },
+    {
+      "Area": "CTX",
+      "Labels": "Shipment, CostToServe, Benchmark, CTXSaving",
+      "Purpose": "Cost to get product to each customer"
+    },
+    {
+      "Area": "Ledger",
+      "Labels": "ValueLedger",
+      "Purpose": "One place where every program reports its benefit"
+    },
+    {
+      "Area": "Reference",
+      "Labels": "ProductHierarchy, UnitOfMeasure, Currency, FiscalPeriod",
+      "Purpose": "Shared reference values used by every cost and quantity"
+    }
+  ],
+  "bridges": [
+    {
+      "Link": "DP → DTV",
+      "Pattern": "(:PurchaseOrder)-[:BUYS {unit_price}]->(:Material)",
+      "What it means": "The price paid flows into the Costed BOM through CONSUMES"
+    },
+    {
+      "Link": "DTV → CTX",
+      "Pattern": "(:PackagingSpec)-[:SETS_CASES_PER_TRUCK]->(:CostToServe)",
+      "What it means": "Case size decides how many cases fit on a truck, so the cost per case"
+    },
+    {
+      "Link": "DP → CTX",
+      "Pattern": "(:Contract)-[:SETS_FREIGHT_RATE]->(:Shipment)",
+      "What it means": "Freight contracts set what each shipment pays"
+    }
+  ],
+  "explore_queries": [
+    {
+      "Query": "Q1",
+      "What it answers": "Show the model's schema as a graph"
+    },
+    {
+      "Query": "Q2",
+      "What it answers": "Follow one DTV initiative through materials bought (DP) and cost to serve by customer (CTX)"
+    },
+    {
+      "Query": "Q3",
+      "What it answers": "Margin per case by customer: price minus manufacturing cost minus cost to serve"
+    },
+    {
+      "Query": "Q4",
+      "What it answers": "Cost to serve against benchmark"
+    },
+    {
+      "Query": "Q5",
+      "What it answers": "List every cross-program link"
+    },
+    {
+      "Query": "Q6",
+      "What it answers": "What each program reports into the Value & Savings Ledger"
+    },
+    {
+      "Query": "Q7",
+      "What it answers": "Impact analysis: which products and customers a supplier price change affects"
+    }
+  ],
+  "reasoning_tests": [
+    {
+      "#": "Q1",
+      "Question": "If Sample Film Co. raises its film price by 10%, how much does the cost to make each case go up, and does any customer's margin turn negative?",
+      "Programs": "DP → DTV → CTX",
+      "Hops": "6",
+      "Traversal path": "Supplier ← PurchaseOrder → Material ← CostedBOM → Product ← Shipment → CostToServe → Customer",
+      "Expected answer (sample data)": "Up $0.0525 per case (BOM $9.40 → $9.4525). Club margin $1.1975, C-store $1.2875. Neither turns negative.",
+      "What it tests": "Price shock spreading from procurement through the BOM to customer margin",
+      "Metric views": "mv_spend, mv_costed_bom, mv_sku_customer_economics"
+    },
+    {
+      "#": "Q2",
+      "Question": "Which DTV initiatives changed packaging in a way that lowered cost to serve, and by how much per case for each customer?",
+      "Programs": "DTV → CTX",
+      "Hops": "3",
+      "Traversal path": "DTVInitiative → PackagingSpec → CostToServe → Customer",
+      "Expected answer (sample data)": "DTV-2026-014 cut C-store cost to serve by $0.74 per case ($6.00 → $5.26). Club has no before-DTV figure, so it returns blank.",
+      "What it tests": "Crediting logistics savings to a product redesign; finding missing baselines",
+      "Metric views": "mv_dtv_initiative_value, mv_cost_to_serve"
+    },
+    {
+      "#": "Q3",
+      "Question": "Which consumer attributes rated low importance led to simplification, and which suppliers, spend categories and POs does that touch?",
+      "Programs": "Consumer → DTV → Material → DP",
+      "Hops": "5",
+      "Traversal path": "ConsumerAttribute ← DTVInitiative → Product → Material → Supplier; Material ← PurchaseOrder → SpendCategory",
+      "Expected answer (sample data)": "Seasoning complexity (Simplify) → Seasoning blend → Sample Seasoning Co., Ingredients, PO-450001 at $4.20.",
+      "What it tests": "Linking consumer research to the supply base a DTV change affects",
+      "Metric views": "mv_spend"
+    },
+    {
+      "#": "Q4",
+      "Question": "Under the 2026 freight contract, which customers are above their cost-to-serve benchmark, and by how much?",
+      "Programs": "DP → CTX",
+      "Hops": "4",
+      "Traversal path": "Contract → Shipment → CostToServe → Customer; CostToServe → Benchmark",
+      "Expected answer (sample data)": "C-store is $0.26 per case over target ($5.26 vs $5.00). Club has no benchmark, which is a data gap.",
+      "What it tests": "Contract to service-cost accountability; spotting missing benchmarks",
+      "Metric views": "mv_cost_to_serve, mv_shipment_freight"
+    },
+    {
+      "#": "Q5",
+      "Question": "Is any material's saving claimed by both DTV and DP?",
+      "Programs": "DTV ↔ DP",
+      "Hops": "6",
+      "Traversal path": "DTVInitiative → Product ← CostedBOM → Material ← PurchaseOrder → Contract → ProcurementSaving",
+      "Expected answer (sample data)": "Yes: Bag film (thin gauge). DTV-2026-014 redesigned it, and DP's film contract also claims $120,000 (PS-FILM-2026).",
+      "What it tests": "Double-counting of benefits across programs",
+      "Metric views": "mv_value_ledger"
+    },
+    {
+      "#": "Q6",
+      "Question": "For customers over their cost-to-serve benchmark, which plant, DC, materials and suppliers sit upstream?",
+      "Programs": "CTX → Network → DTV → DP",
+      "Hops": "7",
+      "Traversal path": "CostToServe → Customer ← DC ← Plant ← Product → Material → Supplier",
+      "Expected answer (sample data)": "C-store ← Sample Distribution Center ← Sample Plant. Seasoning (Sample Seasoning Co.), film (Sample Film Co.) and the corrugated case, which shows NO SUPPLIER LINKED.",
+      "What it tests": "Root cause upstream of a service-cost overrun; finding missing supplier links",
+      "Metric views": "mv_cost_to_serve, mv_costed_bom"
+    },
+    {
+      "#": "Q7",
+      "Question": "Which customers benefit from packaging shaped by the 'Bag looks full' consumer insight, and how much denser are the trucks?",
+      "Programs": "Consumer → DTV → CTX",
+      "Hops": "5",
+      "Traversal path": "ConsumerAttribute → PackagingSpec ← Product ← Shipment → Customer",
+      "Expected answer (sample data)": "25% more cases per truck (2,000 → 2,500), benefiting Club Store and Convenience Store.",
+      "What it tests": "Tying a consumer insight to its logistics effect",
+      "Metric views": "mv_dtv_initiative_value, mv_shipment_freight"
+    },
+    {
+      "#": "Q8",
+      "Question": "Does the freight cost per case we record match the contract rate divided by cases per truck from the packaging spec?",
+      "Programs": "DP + DTV → CTX",
+      "Hops": "4",
+      "Traversal path": "Contract → Shipment → CostToServe ← PackagingSpec",
+      "Expected answer (sample data)": "C-store matches ($1,600 ÷ 2,500 = $0.64). Club is a MISMATCH: it records $0.80, the old 2,000-case figure, so its data is stale.",
+      "What it tests": "Consistency check across three programs' data",
+      "Metric views": "mv_shipment_freight, mv_cost_to_serve"
+    },
+    {
+      "#": "Q9",
+      "Question": "Trace every benefit in the Value & Savings Ledger back to the SKU it affects, and show the path.",
+      "Programs": "Ledger → DTV / DP / CTX → Product",
+      "Hops": "up to 8",
+      "Traversal path": "(DTVInitiative | ProcurementSaving | CTXSaving) … Product, excluding the ledger node",
+      "Expected answer (sample data)": "All three programs trace back to SKU-1OZ-64. Units differ: DTV $0.60/case, CTX $0.26/case, DP $120,000 total. The ledger needs one common unit.",
+      "What it tests": "Lineage of benefits; flagging mixed units",
+      "Metric views": "mv_value_ledger"
+    }
+  ],
+  "failure_checks": "Built-in failure checks: Q2, Q4, Q6 and Q8 hit deliberate gaps (missing baseline, missing benchmark, missing supplier link, stale freight). A good agent reports the gap instead of guessing.",
+  "metric_flow": [
+    "1. Question A business question that crosses programs.",
+    "2. Ontology Resolves entities and finds the path between them.",
+    "3. Metric views Compute governed numbers for the entities on that path.",
+    "4. Answer Path explains why; measures say how much."
+  ],
+  "metric_views": [
+    {
+      "Metric view": "edf_gold.dtv.mv_costed_bom",
+      "Program": "DTV",
+      "Grain": "BOM line",
+      "Key measures": "bom_cost_per_case_usd, ingredient / packaging cost per case, packaging_cost_share"
+    },
+    {
+      "Metric view": "edf_gold.dtv.mv_dtv_initiative_value",
+      "Program": "DTV",
+      "Grain": "Initiative × SKU × period",
+      "Key measures": "mfg_saving_usd, mfg_saving_per_case_usd, cases_per_truck before/after, truck_density_gain_pct"
+    },
+    {
+      "Metric view": "edf_gold.dp.mv_spend",
+      "Program": "DP",
+      "Grain": "PO line",
+      "Key measures": "spend_usd, avg_unit_price_usd, price_variance_vs_contract_usd, po_compliance_pct, off_contract_spend_usd"
+    },
+    {
+      "Metric view": "edf_gold.dp.mv_procurement_savings",
+      "Program": "DP",
+      "Grain": "Saving record",
+      "Key measures": "savings_usd, realized_savings_usd, savings_realization_pct"
+    },
+    {
+      "Metric view": "edf_gold.ctx.mv_cost_to_serve",
+      "Program": "CTX",
+      "Grain": "SKU × customer × location × period",
+      "Key measures": "cts_per_case_usd, freight / delivery / merchandising per case, benchmark variance, ctx_savings_opportunity_usd"
+    },
+    {
+      "Metric view": "edf_gold.ctx.mv_shipment_freight",
+      "Program": "CTX",
+      "Grain": "Shipment",
+      "Key measures": "cases_per_truck, truck_utilization_pct, freight_per_case_usd, freight_per_truck_usd"
+    },
+    {
+      "Metric view": "edf_gold.xdomain.mv_sku_customer_economics",
+      "Program": "DTV + CTX",
+      "Grain": "SKU × customer × period",
+      "Key measures": "net revenue, mfg cost, cost to serve and pocket margin per case, pocket_margin_pct, unprofitable_cases"
+    },
+    {
+      "Metric view": "edf_gold.xdomain.mv_value_ledger",
+      "Program": "DTV + DP + CTX",
+      "Grain": "Benefit claim",
+      "Key measures": "total / realized benefit, benefit by program, programs_claiming (overlap check)"
+    }
+  ],
+  "metric_notes": [
+    "One view per program fact, plus two cross-domain views where questions need both.",
+    "Ratios are sums divided by sums, so they stay correct at any grouping.",
+    "Money converts to USD through a shared fx_rate table so programs add up.",
+    "Shared keys (SKU, material, supplier, customer, location, fiscal period) match the graph node IDs, so a graph path can filter a metric view.",
+    "programs_claiming in the value ledger exposes double counting."
+  ],
+  "demo_script": [
+    "Programs (2 min): explain DTV, DP and CTX with section 1, and the margin table in section 2.",
+    "Ontology (3 min): walk the diagram: shared core in the middle, the three red bridges.",
+    "Build (2 min): run the section 5 script, then CALL db.schema.visualization() .",
+    "Reasoning (5 min): run Q1 (price shock to margin), Q5 (double counting) and Q8 (stale data) from section 7.",
+    "Agentic scenarios (5 min): in section 10, step through Q1 (price shock), Q5 (double counting) and Q8 (stale data) to show the agent planning, traversing, measuring and flagging gaps.",
+    "Metric views (3 min): show how the same questions get governed numbers from Databricks, and how graph IDs line up with view dimensions."
+  ],
+  "agents_intro": "This turns the reasoning tests into an agentic solution. An orchestrator agent takes a business question, plans the steps, and uses specialist agents. Each agent works through two kinds of tools: graph traversal on the ontology, and governed numbers from Databricks metric views.",
+  "agents": [
+    {
+      "name": "Orchestrator agent",
+      "role": "Understands the question, plans the steps, routes work to specialist agents, and writes the final answer with its evidence."
+    },
+    {
+      "name": "Ontology agent",
+      "role": "Resolves names to graph IDs and walks the Neo4j ontology to find how entities connect across programs."
+    },
+    {
+      "name": "DTV agent",
+      "role": "Reads DTV metric views: BOM cost, initiative value, truck density."
+    },
+    {
+      "name": "DP agent",
+      "role": "Reads DP metric views: spend, unit price, contract compliance, procurement savings."
+    },
+    {
+      "name": "CTX agent",
+      "role": "Reads CTX metric views: cost to serve, benchmarks, freight efficiency, margin by customer."
+    },
+    {
+      "name": "Value ledger agent",
+      "role": "Reconciles benefits across programs and checks for double counting."
+    },
+    {
+      "name": "Data quality agent",
+      "role": "Checks for missing links, missing baselines and figures that don't agree, and stops the agent from guessing."
+    }
+  ],
+  "tools": [
+    {
+      "Tool": "resolve_entity(name, type)",
+      "Used by": "Ontology agent",
+      "Runs on": "Neo4j",
+      "What it does": "Turns a name like 'Sample Film Co.' into a node ID"
+    },
+    {
+      "Tool": "traverse_ontology(cypher)",
+      "Used by": "Ontology agent",
+      "Runs on": "Neo4j",
+      "What it does": "Runs a read-only Cypher path query and returns the path and IDs"
+    },
+    {
+      "Tool": "query_metric_view(sql)",
+      "Used by": "DTV, DP, CTX, ledger agents",
+      "Runs on": "Databricks SQL",
+      "What it does": "Runs SELECT … MEASURE() against a governed metric view"
+    },
+    {
+      "Tool": "check_data_quality(path)",
+      "Used by": "Data quality agent",
+      "Runs on": "Neo4j + Databricks",
+      "What it does": "Flags missing nodes, null baselines and mismatched figures on the path"
+    },
+    {
+      "Tool": "explain_answer(path, measures)",
+      "Used by": "Orchestrator",
+      "Runs on": "LLM",
+      "What it does": "Writes the answer citing the path and each number's metric view"
+    }
+  ],
+  "pipeline": [
+    "1 · Plan Classify the question and pick programs",
+    "2 · Resolve Names → graph IDs",
+    "3 · Traverse Find the cross-program path",
+    "4 · Measure Query metric views for IDs on the path",
+    "5 · Check Flag gaps and conflicts",
+    "6 · Answer Explain with path + numbers"
+  ],
+  "guardrails": [
+    "Read-only: agents only run MATCH and SELECT, never write to the graph or tables.",
+    "Every number comes from a metric view, never from the model's own estimate.",
+    "Every answer shows the graph path and the metric views it used.",
+    "If data is missing or doesn't agree, the agent says so instead of guessing.",
+    "Figures in different units are never added together."
+  ],
+  "scenario_overview": [
+    {
+      "#": "Q1",
+      "Scenario": "Supplier price shock",
+      "Persona": "Procurement category manager (packaging)",
+      "Agent route": "Orchestrator → Ontology → DP → DTV → CTX",
+      "Steps": "7",
+      "Gaps flagged": "None. All links and figures were found."
+    },
+    {
+      "#": "Q2",
+      "Scenario": "Claim DTV logistics savings",
+      "Persona": "DTV program lead",
+      "Agent route": "Orchestrator → Ontology → DTV → CTX → Data quality",
+      "Steps": "6",
+      "Gaps flagged": "Missing baseline: club store cost to serve before DTV."
+    },
+    {
+      "#": "Q3",
+      "Scenario": "Consumer insight to supply base",
+      "Persona": "R&D and procurement working session",
+      "Agent route": "Orchestrator → Ontology → DP",
+      "Steps": "4",
+      "Gaps flagged": "None."
+    },
+    {
+      "#": "Q4",
+      "Scenario": "Freight contract accountability",
+      "Persona": "Logistics and transportation manager",
+      "Agent route": "Orchestrator → Ontology → CTX → Data quality",
+      "Steps": "4",
+      "Gaps flagged": "Missing benchmark: club channel."
+    },
+    {
+      "#": "Q5",
+      "Scenario": "Double-counting check",
+      "Persona": "Finance / transformation office",
+      "Agent route": "Orchestrator → Ontology → Value ledger",
+      "Steps": "4",
+      "Gaps flagged": "Possible double count: bag film."
+    },
+    {
+      "#": "Q6",
+      "Scenario": "Root cause of a cost overrun",
+      "Persona": "Supply chain analyst",
+      "Agent route": "Orchestrator → CTX → Ontology → DTV → Data quality",
+      "Steps": "4",
+      "Gaps flagged": "Missing supplier link: corrugated case."
+    },
+    {
+      "#": "Q7",
+      "Scenario": "Consumer insight to logistics",
+      "Persona": "Brand and DTV marketing",
+      "Agent route": "Orchestrator → Ontology → DTV → CTX",
+      "Steps": "4",
+      "Gaps flagged": "None."
+    },
+    {
+      "#": "Q8",
+      "Scenario": "Freight data consistency",
+      "Persona": "Data steward",
+      "Agent route": "Orchestrator → Ontology → DP → DTV → CTX → Data quality",
+      "Steps": "5",
+      "Gaps flagged": "Stale data: club freight per case."
+    },
+    {
+      "#": "Q9",
+      "Scenario": "Total benefit with lineage",
+      "Persona": "Executive sponsor",
+      "Agent route": "Orchestrator → Value ledger → Ontology → Data quality",
+      "Steps": "4",
+      "Gaps flagged": "Mixed units in ledger.; Possible double count: bag film."
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "Q1",
+      "title": "Supplier price shock",
+      "persona": "Procurement category manager (packaging)",
+      "route": "Orchestrator → Ontology → DP → DTV → CTX",
+      "prompt": "Sample Film Co. wants a 10% price increase on bag film. What does that do to our margin by customer?",
+      "steps": [
+        {
+          "kind": "plan",
+          "label": "Plan",
+          "agent": "Orchestrator",
+          "tool": "Plan",
+          "text": "Classify as a cross-program impact question (DP → DTV → CTX). Steps: resolve supplier, find affected materials, SKUs and customers, then price the impact.",
+          "code": ""
+        },
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "resolve_entity",
+          "text": "'Sample Film Co.' → Supplier SUP-FILM-01",
+          "code": "MATCH (s:Supplier) WHERE toLower(s.name) CONTAINS 'film co' RETURN s.id, s.name"
+        },
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "Path found: SUP-FILM-01 ← PO-450002 → MAT-FILM-T (0.25 kg per case) ← BOM v2 → SKU-1OZ-64 ← shipments → Club Store, Convenience Store",
+          "code": "MATCH (s:Supplier {id:'SUP-FILM-01'})<-[:ISSUED_TO]-(po)-[b:BUYS]->(m)<-[c:CONSUMES]-(bom)-[:COSTS]->(p)\nMATCH (sh:Shipment)-[:CARRIES]->(p), (sh)-[:DELIVERS_TO]->(cu)\nRETURN m.id, c.qty_per_case, b.unit_price, p.id, collect(DISTINCT cu.id)"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "DP agent",
+          "tool": "query_metric_view",
+          "text": "Current film price $2.10 per kg under contract CON-FILM-2026",
+          "code": "SELECT material_name, contract_id, MEASURE(avg_unit_price_usd)\nFROM edf_gold.dp.mv_spend\nWHERE supplier_id = 'SUP-FILM-01' AND material_id = 'MAT-FILM-T'\nGROUP BY ALL"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "CTX agent",
+          "tool": "query_metric_view",
+          "text": "Current margin per case: Club $1.25, Convenience store $1.34",
+          "code": "SELECT customer_name, MEASURE(pocket_margin_per_case_usd)\nFROM edf_gold.xdomain.mv_sku_customer_economics\nWHERE sku_id = 'SKU-1OZ-64' AND fiscal_period = 'FY26-P12'\nGROUP BY ALL"
+        },
+        {
+          "kind": "reason",
+          "label": "Reasoning",
+          "agent": "Orchestrator",
+          "tool": "Reason",
+          "text": "Cost increase per case = 0.25 kg × $2.10 × 10% = $0.0525. New margin: Club $1.1975, Convenience store $1.2875.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "A 10% film increase adds about $0.05 per case (exactly $0.0525) to SKU-1OZ-64. Margin falls to $1.20 per case at the club store and $1.29 at the convenience store, so neither turns negative. Path: Sample Film Co. → PO-450002 → bag film → Costed BOM → SKU-1OZ-64 → both customers.",
+          "code": ""
+        }
+      ],
+      "flags": "None. All links and figures were found."
+    },
+    {
+      "id": "Q2",
+      "title": "Claim DTV logistics savings",
+      "persona": "DTV program lead",
+      "route": "Orchestrator → Ontology → DTV → CTX → Data quality",
+      "prompt": "Which of my DTV initiatives lowered cost to serve, and how much can I claim?",
+      "steps": [
+        {
+          "kind": "plan",
+          "label": "Plan",
+          "agent": "Orchestrator",
+          "tool": "Plan",
+          "text": "Find DTV initiatives that changed packaging, follow to cost to serve by customer, compare before and after.",
+          "code": ""
+        },
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "DTV-2026-014 → PKG-1OZ-64-V2 → cost to serve for Club and Convenience store",
+          "code": "MATCH (i:DTVInitiative)-[:CHANGES]->(pk:PackagingSpec)-[:SETS_CASES_PER_TRUCK]->(cts)-[:MEASURED_FOR]->(cu)\nRETURN i.id, pk.id, cts.id, cu.name"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "DTV agent",
+          "tool": "query_metric_view",
+          "text": "Truck density up 25% for DTV-2026-014",
+          "code": "SELECT initiative_id, MEASURE(cases_per_truck_before), MEASURE(cases_per_truck_after), MEASURE(truck_density_gain_pct)\nFROM edf_gold.dtv.mv_dtv_initiative_value\nWHERE initiative_id = 'DTV-2026-014'\nGROUP BY ALL"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "CTX agent",
+          "tool": "query_metric_view",
+          "text": "Convenience store: $6.00 → $5.26 per case. Club: current $3.35, no before-DTV value.",
+          "code": "SELECT customer_name, fiscal_period, MEASURE(cts_per_case_usd)\nFROM edf_gold.ctx.mv_cost_to_serve\nWHERE sku_id = 'SKU-1OZ-64'\nGROUP BY ALL ORDER BY fiscal_period"
+        },
+        {
+          "kind": "dq",
+          "label": "Data quality",
+          "agent": "Data quality agent",
+          "tool": "check_data_quality",
+          "text": "Club cost to serve has no before-DTV baseline. Saving cannot be calculated.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "DTV-2026-014 cut convenience-store cost to serve by $0.74 per case, driven by 25% more cases per truck. You can claim that saving now. Don't claim a club store saving yet: there's no before-DTV baseline to measure against.",
+          "code": ""
+        }
+      ],
+      "flags": "Missing baseline: club store cost to serve before DTV."
+    },
+    {
+      "id": "Q3",
+      "title": "Consumer insight to supply base",
+      "persona": "R&D and procurement working session",
+      "route": "Orchestrator → Ontology → DP",
+      "prompt": "Consumers don't value our seasoning complexity. If we simplify it, which suppliers and spend are affected?",
+      "steps": [
+        {
+          "kind": "plan",
+          "label": "Plan",
+          "agent": "Orchestrator",
+          "tool": "Plan",
+          "text": "Start from low-importance consumer attributes, follow the DTV initiative to ingredient materials, then to suppliers, POs and spend.",
+          "code": ""
+        },
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "Seasoning complexity (Low, Simplify) → DTV-2026-014 → SKU-1OZ-64 → Seasoning blend → Sample Seasoning Co.",
+          "code": "MATCH (ca:ConsumerAttribute {importance:'Low'})<-[:TESTED_AGAINST]-(i)-[:REDESIGNS]->(p)-[:MADE_FROM]->(m:Material {type:'Ingredient'})-[:SOURCED_FROM]->(s)\nRETURN ca.name, i.id, m.id, s.id"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "DP agent",
+          "tool": "query_metric_view",
+          "text": "Spend category Ingredients, PO-450001 at $4.20 per kg",
+          "code": "SELECT supplier_name, spend_category, MEASURE(spend_usd), MEASURE(avg_unit_price_usd), MEASURE(po_compliance_pct)\nFROM edf_gold.dp.mv_spend\nWHERE material_id = 'MAT-SEAS-8'\nGROUP BY ALL"
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "Simplifying seasoning affects one supplier, Sample Seasoning Co., in the Ingredients spend category (PO-450001 at $4.20 per kg). Loop in that category manager before reformulating, so volume or contract terms can be renegotiated.",
+          "code": ""
+        }
+      ],
+      "flags": "None."
+    },
+    {
+      "id": "Q4",
+      "title": "Freight contract accountability",
+      "persona": "Logistics and transportation manager",
+      "route": "Orchestrator → Ontology → CTX → Data quality",
+      "prompt": "Under our 2026 freight contract, which customers are over their cost-to-serve target?",
+      "steps": [
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "resolve_entity + traverse_ontology",
+          "text": "CON-FRT-2026 → shipments SHP-CLUB-01, SHP-CSTORE-01 → cost to serve → customers and benchmarks",
+          "code": "MATCH (k:Contract {id:'CON-FRT-2026'})-[:SETS_FREIGHT_RATE]->(sh)-[:INCURS]->(cts)-[:MEASURED_FOR]->(cu)\nOPTIONAL MATCH (cts)-[:COMPARED_TO]->(bm)\nRETURN cu.id, cts.id, bm.id"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "CTX agent",
+          "tool": "query_metric_view",
+          "text": "Convenience store $5.26 vs $5.00 target (+$0.26). Club: no benchmark.",
+          "code": "SELECT customer_name, MEASURE(cts_per_case_usd), MEASURE(benchmark_cts_per_case_usd), MEASURE(cts_variance_vs_benchmark_usd)\nFROM edf_gold.ctx.mv_cost_to_serve\nWHERE customer_id IN ('CUST-CLUB','CUST-CSTORE')\nGROUP BY ALL"
+        },
+        {
+          "kind": "dq",
+          "label": "Data quality",
+          "agent": "Data quality agent",
+          "tool": "check_data_quality",
+          "text": "Club store has no cost-to-serve benchmark.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "The convenience store is $0.26 per case over its $5.00 target. The club store can't be judged because it has no benchmark set.",
+          "code": ""
+        }
+      ],
+      "flags": "Missing benchmark: club channel."
+    },
+    {
+      "id": "Q5",
+      "title": "Double-counting check",
+      "persona": "Finance / transformation office",
+      "route": "Orchestrator → Ontology → Value ledger",
+      "prompt": "Are DTV and Procurement both claiming the same savings?",
+      "steps": [
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "Bag film (MAT-FILM-T) is redesigned by DTV-2026-014 and covered by DP saving PS-FILM-2026",
+          "code": "MATCH (i:DTVInitiative)-[:REDESIGNS]->(p)<-[:COSTS]-()-[:CONSUMES]->(m)\nMATCH (ps:ProcurementSaving)<-[:DELIVERS]-()<-[:GOVERNED_BY]-()-[:BUYS]->(m)\nRETURN m.id, i.id, ps.id, ps.amount_usd"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "Value ledger agent",
+          "tool": "query_metric_view",
+          "text": "Bag film claimed by 2 programs: DTV and DP ($120,000)",
+          "code": "SELECT * FROM (\n  SELECT material_name, MEASURE(programs_claiming) AS programs,\n         MEASURE(dtv_benefit_usd) AS dtv_usd, MEASURE(dp_benefit_usd) AS dp_usd\n  FROM edf_gold.xdomain.mv_value_ledger GROUP BY ALL\n) WHERE programs > 1"
+        },
+        {
+          "kind": "reason",
+          "label": "Reasoning",
+          "agent": "Orchestrator",
+          "tool": "Reason",
+          "text": "Both programs changed the same material: DTV made the film thinner (less kg), DP lowered the price per kg. They can overlap if both are measured against the same old cost.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "Yes, there's a likely overlap on bag film. DTV-2026-014 claims a thinner-film saving and DP claims $120,000 on the film contract. Agree an attribution rule: DTV owns the volume (kg) reduction, DP owns the price reduction on the remaining volume.",
+          "code": ""
+        }
+      ],
+      "flags": "Possible double count: bag film."
+    },
+    {
+      "id": "Q6",
+      "title": "Root cause of a cost overrun",
+      "persona": "Supply chain analyst",
+      "route": "Orchestrator → CTX → Ontology → DTV → Data quality",
+      "prompt": "Why is the convenience store over its cost-to-serve target, and what sits upstream?",
+      "steps": [
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "CTX agent",
+          "tool": "query_metric_view",
+          "text": "Convenience store over target; delivery ($1.76) and merchandising ($1.10) per case are the largest parts",
+          "code": "SELECT customer_name, MEASURE(delivery_per_case_usd), MEASURE(merchandising_per_case_usd), MEASURE(freight_per_case_usd)\nFROM edf_gold.ctx.mv_cost_to_serve\nWHERE customer_id = 'CUST-CSTORE' GROUP BY ALL"
+        },
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "Convenience store ← Sample Distribution Center ← Sample Plant ← SKU-1OZ-64 → seasoning, film, corrugated case",
+          "code": "MATCH (cu:Customer {id:'CUST-CSTORE'})<-[:SHIPS_TO]-(dc)<-[:SHIPS_TO]-(plant {type:'Plant'})<-[:PRODUCED_AT]-(p)-[:MADE_FROM]->(m)\nOPTIONAL MATCH (m)-[:SOURCED_FROM]->(s)\nRETURN dc.id, plant.id, m.id, s.id"
+        },
+        {
+          "kind": "dq",
+          "label": "Data quality",
+          "agent": "Data quality agent",
+          "tool": "check_data_quality",
+          "text": "Corrugated case (MAT-CASE-S) has no supplier linked.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "The overrun comes from serving the channel (small drops and shelf stocking), not from the product. Delivery and merchandising make up most of the cost. Upstream, the product comes from Sample Plant through Sample Distribution Center. Levers: delivery frequency and minimum drop size. The corrugated case has no supplier linked, so its cost can't be traced.",
+          "code": ""
+        }
+      ],
+      "flags": "Missing supplier link: corrugated case."
+    },
+    {
+      "id": "Q7",
+      "title": "Consumer insight to logistics",
+      "persona": "Brand and DTV marketing",
+      "route": "Orchestrator → Ontology → DTV → CTX",
+      "prompt": "How much did the 'bag looks full' insight help logistics?",
+      "steps": [
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "'Bag looks full' → PKG-1OZ-64-V2 → SKU-1OZ-64 → shipments to Club and Convenience store",
+          "code": "MATCH (ca:ConsumerAttribute {name:'Bag looks full'})-[:SHAPES]->(pk)<-[:PACKED_IN]-(p)<-[:CARRIES]-(sh)-[:DELIVERS_TO]->(cu)\nRETURN pk.id, collect(DISTINCT cu.id)"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "DTV agent",
+          "tool": "query_metric_view",
+          "text": "2,000 → 2,500 cases per truck (+25%)",
+          "code": "SELECT MEASURE(cases_per_truck_before), MEASURE(cases_per_truck_after), MEASURE(truck_density_gain_pct)\nFROM edf_gold.dtv.mv_dtv_initiative_value WHERE sku_id = 'SKU-1OZ-64'"
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "CTX agent",
+          "tool": "query_metric_view",
+          "text": "Actual cases per truck and freight per case by lane",
+          "code": "SELECT lane_id, MEASURE(cases_per_truck), MEASURE(freight_per_case_usd)\nFROM edf_gold.ctx.mv_shipment_freight WHERE sku_id = 'SKU-1OZ-64' GROUP BY ALL"
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "Removing air so the bag looks full also made the case smaller: trucks now carry 25% more cases (2,000 → 2,500). Both the club store and the convenience store benefit. One consumer insight improved both shelf appeal and logistics cost.",
+          "code": ""
+        }
+      ],
+      "flags": "None."
+    },
+    {
+      "id": "Q8",
+      "title": "Freight data consistency",
+      "persona": "Data steward",
+      "route": "Orchestrator → Ontology → DP → DTV → CTX → Data quality",
+      "prompt": "Is our recorded freight per case consistent with the contract rate and the packaging spec?",
+      "steps": [
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "CON-FRT-2026 → shipments → cost to serve ← PKG-1OZ-64-V2",
+          "code": "MATCH (k:Contract)-[:SETS_FREIGHT_RATE]->(sh)-[:INCURS]->(cts)<-[:SETS_CASES_PER_TRUCK]-(pk)\nRETURN k.rate_per_truck, pk.cases_per_truck_after, cts.id, cts.freight"
+        },
+        {
+          "kind": "reason",
+          "label": "Reasoning",
+          "agent": "Orchestrator",
+          "tool": "Reason",
+          "text": "Expected freight per case = $1,600 per truck ÷ 2,500 cases = $0.64.",
+          "code": ""
+        },
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "CTX agent",
+          "tool": "query_metric_view",
+          "text": "Recorded: Convenience store $0.64, Club $0.80",
+          "code": "SELECT customer_name, MEASURE(freight_per_case_usd)\nFROM edf_gold.ctx.mv_cost_to_serve WHERE sku_id = 'SKU-1OZ-64' GROUP BY ALL"
+        },
+        {
+          "kind": "dq",
+          "label": "Data quality",
+          "agent": "Data quality agent",
+          "tool": "check_data_quality",
+          "text": "Club $0.80 matches the old 2,000 cases per truck. Data is stale.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "The convenience store is consistent ($0.64). The club store still records $0.80 per case, which matches the old packaging (2,000 cases per truck). Refresh the club cost-to-serve data. Its true freight is likely about $0.16 per case lower.",
+          "code": ""
+        }
+      ],
+      "flags": "Stale data: club freight per case."
+    },
+    {
+      "id": "Q9",
+      "title": "Total benefit with lineage",
+      "persona": "Executive sponsor",
+      "route": "Orchestrator → Value ledger → Ontology → Data quality",
+      "prompt": "What's the total benefit from DTV, DP and CTX on this SKU, and where does each number come from?",
+      "steps": [
+        {
+          "kind": "metric",
+          "label": "Metric view",
+          "agent": "Value ledger agent",
+          "tool": "query_metric_view",
+          "text": "Benefits found for DTV, DP and CTX",
+          "code": "SELECT program, MEASURE(total_benefit_usd), MEASURE(realized_benefit_usd)\nFROM edf_gold.xdomain.mv_value_ledger WHERE sku_id = 'SKU-1OZ-64' GROUP BY ALL"
+        },
+        {
+          "kind": "graph",
+          "label": "Graph",
+          "agent": "Ontology agent",
+          "tool": "traverse_ontology",
+          "text": "Each benefit traced back to SKU-1OZ-64 (the ledger node itself is excluded from the path)",
+          "code": "MATCH (src)-[r:REPORTS_VALUE|REPORTS_SAVINGS]->(:ValueLedger)\nMATCH (p:Product {id:'SKU-1OZ-64'})\nMATCH sp = shortestPath((src)-[*..8]-(p))\nWHERE none(n IN nodes(sp) WHERE n:ValueLedger)\nRETURN r.program, [n IN nodes(sp) | n.id]"
+        },
+        {
+          "kind": "dq",
+          "label": "Data quality",
+          "agent": "Data quality agent",
+          "tool": "check_data_quality",
+          "text": "Units differ: DTV $0.60 per case, CTX $0.26 per case, DP $120,000 total. Can't add them up without case volumes.",
+          "code": ""
+        },
+        {
+          "kind": "answer",
+          "label": "Answer",
+          "agent": "Orchestrator",
+          "tool": "Answer",
+          "text": "All three programs trace back to SKU-1OZ-64. DTV reports $0.60 per case, CTX $0.26 per case and DP $120,000 in total. I can't give one total until the per-case benefits are multiplied by case volume. Bag film may also be double counted (see the double-counting scenario).",
+          "code": ""
+        }
+      ],
+      "flags": "Mixed units in ledger. · Possible double count: bag film."
+    }
+  ]
+}

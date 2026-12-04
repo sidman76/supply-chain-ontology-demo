@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Supply Chain Ontology Demo: DTV, DP and CTX</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1 id="title">Supply Chain Ontology Demo</h1>
+    <p id="subtitle"></p>
+  </div>
+  <div id="neo4j-pill" class="pill" title="Where reasoning tests run">Checking Neo4j…</div>
+</header>
+
+<nav id="tabs">
+  <button data-view="overview" class="on">Overview</button>
+  <button data-view="graph">Graph explorer</button>
+  <button data-view="tests">Reasoning tests</button>
+  <button data-view="agents">Agent scenarios</button>
+  <button data-view="live" class="live-tab">✦ Ask the agents</button>
+  <button data-view="metrics">Metric views</button>
+  <button data-view="build">Build in Neo4j</button>
+</nav>
+
+<main>
+  <p id="disclaimer" class="note"></p>
+
+  <!-- ============ OVERVIEW ============ -->
+  <section id="view-overview" class="view on">
+    <h2>The three programs</h2>
+    <div id="programs" class="cards"></div>
+    <p id="overlap"></p>
+
+    <h2>Worked example: one chip SKU, two customers</h2>
+    <p id="example-intro"></p>
+    <div id="example-table"></div>
+
+    <h2>What-if simulator</h2>
+    <p class="muted">Move the levers to see how a change in one program moves margin per case for each customer. Numbers start from the sample graph.</p>
+    <div class="sim">
+      <div class="levers">
+        <label>Bag film price change <output id="o-film"></output>
+          <input type="range" id="s-film" min="-30" max="60" step="1" value="0"></label>
+        <label>Seasoning price change <output id="o-seas"></output>
+          <input type="range" id="s-seas" min="-30" max="60" step="1" value="0"></label>
+        <label>Freight rate per truck <output id="o-rate"></output>
+          <input type="range" id="s-rate" min="1000" max="2600" step="50" value="1600"></label>
+        <label>Cases per truck (DTV packaging) <output id="o-cases"></output>
+          <input type="range" id="s-cases" min="1500" max="3000" step="50" value="2500"></label>
+        <label class="check"><input type="checkbox" id="s-stale" checked> Keep the stale club freight figure (old 2,000-case truck, see test Q8)</label>
+        <button id="s-reset" type="button">Reset</button>
+      </div>
+      <div id="sim-out" class="sim-out"></div>
+    </div>
+
+    <h2>Suggested 20-minute demo script</h2>
+    <ol id="demo-script" class="script"></ol>
+  </section>
+
+  <!-- ============ GRAPH ============ -->
+  <section id="view-graph" class="view">
+    <div class="toolbar">
+      <input id="g-search" type="search" placeholder="Find a node (id or name)…">
+      <div id="g-legend" class="legend"></div>
+      <label class="check"><input type="checkbox" id="g-bridges"> Only cross-program links</label>
+      <label class="check"><input type="checkbox" id="g-labels" checked> Edge labels</label>
+      <button id="g-fit" type="button">Reset view</button>
+      <button id="g-diagram" type="button">Original diagram</button>
+    </div>
+    <div class="graph-wrap">
+      <svg id="g-main" class="graph"></svg>
+      <aside id="g-detail" class="detail"><p class="muted">Click a node to see its properties and links. Drag to move nodes, scroll to zoom, drag the background to pan.</p></aside>
+    </div>
+    <div class="two">
+      <div><h3>Node labels</h3><div id="node-labels"></div></div>
+      <div><h3>Cross-program links</h3><div id="bridges"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ TESTS ============ -->
+  <section id="view-tests" class="view">
+    <p class="muted">Cross-domain, multi-hop questions. Run one to see the answer, the path it took through the graph, and the Cypher behind it.</p>
+    <div class="split">
+      <ul id="t-list" class="qlist"></ul>
+      <div id="t-detail" class="qdetail"></div>
+    </div>
+    <p id="failure-checks" class="note"></p>
+  </section>
+
+  <!-- ============ AGENTS ============ -->
+  <section id="view-agents" class="view">
+    <p id="agents-intro"></p>
+    <div id="pipeline" class="pipe"></div>
+    <details class="fold"><summary>Agents, tools and guardrails</summary>
+      <div id="agents" class="agents"></div>
+      <div id="tools"></div>
+      <ul id="guardrails"></ul>
+    </details>
+    <div id="scn-bar" class="sbar"></div>
+    <div id="scn" class="scn"></div>
+  </section>
+
+  <!-- ============ LIVE AGENTS ============ -->
+  <section id="view-live" class="view">
+    <p class="muted">Ask any question about the sample supply chain. An orchestrator agent plans the work and hands it to the
+      ontology, DTV, DP, CTX, value-ledger and data-quality agents. You see every step, tool call and result as it happens.
+      Graph tools read the sample graph (or Neo4j when connected). Metric views are simulated from the sample data.</p>
+    <div id="live-status" class="note" hidden></div>
+    <form id="live-form" class="ask">
+      <textarea id="live-q" rows="2" placeholder="e.g. If our freight contract rate rises 15%, does any customer become unprofitable?"></textarea>
+      <div class="ask-btns"><button class="primary" id="live-go" type="submit">Ask</button>
+        <button id="live-stop" type="button" hidden>Stop</button></div>
+    </form>
+    <div id="live-examples" class="chips"></div>
+    <div class="live-grid">
+      <div id="live-trace" class="trace"><p class="muted">The agents' steps will appear here.</p></div>
+      <div class="live-side">
+        <svg id="g-live" class="graph small"></svg>
+        <div id="live-stats" class="stats"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ METRICS ============ -->
+  <section id="view-metrics" class="view">
+    <div id="metric-flow" class="flow"></div>
+    <h3>Views</h3>
+    <div id="metric-views"></div>
+    <ul id="metric-notes"></ul>
+    <div class="codebar"><span>Metric view definitions and example queries</span>
+      <button type="button" data-copy="sql">Copy</button>
+      <a class="btn" href="/api/files/supply_chain_metric_views.sql">Download .sql</a></div>
+    <pre id="code-sql" class="code"></pre>
+  </section>
+
+  <!-- ============ BUILD ============ -->
+  <section id="view-build" class="view">
+    <div class="note">
+      <b>Connect a real Neo4j (optional).</b> Put <code>NEO4J_URI</code>, <code>NEO4J_USER</code> and <code>NEO4J_PASSWORD</code>
+      in a <code>.env</code> file in the project folder and restart the server. Then load the sample data below and the
+      Reasoning tests tab will run its Cypher on your database. Without Neo4j the app uses its built-in offline engine, which gives the same answers.
+      <div class="row"><span id="build-status" class="muted"></span>
+        <button id="seed" type="button" disabled>Load sample data into Neo4j</button></div>
+    </div>
+    <div class="codebar"><span>Model, constraints and sample data</span>
+      <button type="button" data-copy="model">Copy</button>
+      <a class="btn" href="/api/files/supply_chain_ontology.cypher">Download .cypher</a></div>
+    <pre id="code-model" class="code"></pre>
+    <h3>Exploration queries</h3>
+    <div id="explore-queries"></div>
+    <div class="codebar"><span>Exploration queries</span>
+      <button type="button" data-copy="explore">Copy</button>
+      <a class="btn" href="/api/files/supply_chain_queries.cypher">Download .cypher</a></div>
+    <pre id="code-explore" class="code"></pre>
+    <div class="codebar"><span>Reasoning test queries</span>
+      <button type="button" data-copy="tests">Copy</button>
+      <a class="btn" href="/api/files/supply_chain_reasoning_tests.cypher">Download .cypher</a></div>
+    <pre id="code-tests" class="code"></pre>
+  </section>
+</main>
+
+<dialog id="diagram-dialog">
+  <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+  <img src="/api/files/ontology.png" alt="Ontology diagram connecting DTV, DP and CTX through shared core entities">
+  <p class="muted">Red dashed lines are cross-program links, where one program's decision moves another's cost.</p>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>
